@@ -1,6 +1,7 @@
 import os
 from typing import Any, Dict, List, Optional
 from pinecone import Pinecone
+from pinecone.exceptions import NotFoundException
 from tenacity import retry, wait_random_exponential, stop_after_attempt
 import asyncio
 from loguru import logger
@@ -181,6 +182,14 @@ class PineconeDataStore(DataStore):
                 logger.debug(f"Deleting all vectors from index")
                 self.index.delete(delete_all=True, namespace=namespace)
                 logger.debug(f"Deleted all vectors successfully")
+                return True
+            except NotFoundException:
+                # Pinecone answers 404 when the namespace does not exist, i.e.
+                # nothing was ever stored for it. There is nothing to delete, so
+                # report success and do not retry (a retry cannot change the
+                # answer). Callers that clear a user's data on account deletion
+                # otherwise see a failure for users who never stored anything.
+                logger.info(f"Namespace {namespace!r} not found, nothing to delete")
                 return True
             except Exception as e:
                 logger.error(f"Error deleting all vectors: {e}")
